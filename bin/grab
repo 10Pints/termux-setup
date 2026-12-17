@@ -1,0 +1,21 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# grab            -> newest file in Downloads
+# grab 3          -> newest 3 files
+# grab '*.sql'    -> all matching files
+set -euo pipefail
+SRC="$HOME/storage/downloads"
+DST="$HOME/t"
+[ -d "$SRC" ] || { echo "No Downloads access: run termux-setup-storage"; exit 1; }
+mkdir -p "$DST"
+
+arg="${1:-1}"
+if [[ "$arg" =~ ^[0-9]+$ ]]; then
+  mapfile -t files < <(find "$SRC" -maxdepth 1 -type f -printf '%T@ %p\n' \
+                       | sort -rn | head -n "$arg" | cut -d' ' -f2-)
+else
+  shopt -s nullglob
+  files=("$SRC"/$arg)
+fi
+
+[ ${#files[@]} -gt 0 ] || { echo "Nothing matched in $SRC"; exit 1; }
+cp -v "${files[@]}" "$DST/"
