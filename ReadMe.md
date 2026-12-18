@@ -18,3 +18,4 @@ Rebuild kit for Termux on Android after a reset.
 |---|---|---|
 | `grab` | `grab`, `grab 3`, `grab '*.sql'` | Copies newest/matching files from Downloads to `~/t` |
 | `dedup` | `dedup`, `dedup -y`, `dedup ~/t` | Keeps newest of name / name (n), clean name; dry run unless -y |
+| `despace` | `despace`, `despace -r -y`, `despace ~/t/cms2013 -r a different folder` | Keeps newest of name / name (n), clean name; dry run u>
