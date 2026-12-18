@@ -1,0 +1,42 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# dedup [dir] [-y]
+# For each family  name.ext, name (1).ext, name (2).ext ...
+# keep the NEWEST (modified time) as name.ext and delete the rest.
+# Default dir: Downloads. Dry run unless -y.
+set -euo pipefail
+DIR="$HOME/storage/downloads"; DO=0
+for a in "$@"; do case "$a" in -y) DO=1 ;; *) DIR="$a" ;; esac; done
+cd "$DIR"
+
+run() { if (( DO )); then "$@"; else echo "would: $*"; fi; }
+
+declare -A best btime members
+shopt -s nullglob
+for f in *; do
+  [[ -f $f ]] || continue
+  if [[ $f =~ ^(.*)\ \(([0-9]+)\)(\.[^\ ]*)?$ ]]; then
+    key="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"
+  else
+    key="$f"
+  fi
+  t=$(stat -c %Y "$f")
+  members[$key]+="$f"$'\n'
+  if [[ -z ${best[$key]:-} ]] || (( t > btime[$key] )); then
+    best[$key]="$f"; btime[$key]=$t
+  fi
+done
+
+changed=0
+for key in "${!members[@]}"; do
+  keep="${best[$key]}"
+  mapfile -t fam < <(printf '%s' "${members[$key]}")
+  (( ${#fam[@]} > 1 )) || [[ $keep != "$key" ]] || continue
+  for f in "${fam[@]}"; do
+    [[ $f == "$keep" ]] || run rm -f -- "$f"
+  done
+  [[ $keep == "$key" ]] || run mv -f -- "$keep" "$key"
+  changed=1
+done
+
+(( changed )) || echo "Nothing to dedup in $DIR"
+(( DO )) || (( ! changed )) || echo "Dry run. Re-run with -y to apply."
