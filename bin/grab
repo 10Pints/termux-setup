@@ -9,6 +9,8 @@
 #   grab -f [MIN]     find: show files changed in the last MIN minutes (default 30)
 #                     anywhere in shared storage, to discover new download folders
 #   -k                keep zip files as they are (default: unzip into ~/t)
+#   -m                MOVE instead of copy: grabbed files leave the download folder
+#                     (default is copy, so the original stays as a fallback)
 #
 # Looks in (newest first, across all of them):
 #   ~/storage/shared/Download   and its subfolders (browser / app saves)
@@ -22,13 +24,14 @@ DEST=${GRAB_DEST:-$HOME/t}
 DEFAULT_DIRS="$HOME/storage/shared/Download:$HOME/downloads"
 IFS=: read -r -a DIRS <<< "${GRAB_DIRS:+$GRAB_DIRS:}$DEFAULT_DIRS"
 
-count=1 ; pattern="" ; mode=grab ; keepzip=0 ; minutes=30 ; listn=10
+count=1 ; pattern="" ; mode=grab ; keepzip=0 ; minutes=30 ; listn=10 ; move=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -l) mode=list; [[ "${2:-}" =~ ^[0-9]+$ ]] && { listn=$2; shift; } ;;
     -f) mode=find; [[ "${2:-}" =~ ^[0-9]+$ ]] && { minutes=$2; shift; } ;;
     -k) keepzip=1 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -m) move=1 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) if [[ "$1" =~ ^[0-9]+$ ]]; then count=$1; else pattern=$1; count=1000; fi ;;
   esac
   shift
@@ -73,9 +76,14 @@ while IFS=$'\t' read -r -d '' t p; do
   if [[ "$name" =~ \.[zZ][iI][pP]$ ]] && [ "$keepzip" -eq 0 ]; then
     if ! command -v unzip >/dev/null; then echo "grab: install unzip (pkg install unzip)" >&2; exit 1; fi
     echo "unzip: $p"
-    unzip -o -j -q "$p" -d "$DEST" && unzip -Z1 "$p" | grep -v '/$' | sed 's#.*/##; s/^/   -> /'
+    unzip -o -j -q "$p" -d "$DEST" && unzip -Z1 "$p" | grep -v '/$' | sed 's#.*/##; s/^/   -> /' \
+      && [ "$move" -eq 1 ] && rm -f -- "$p" && echo "   (zip removed from downloads)"
   else
-    cp -p -- "$p" "$DEST/" && echo "grab: $p"
+    if [ "$move" -eq 1 ]; then
+      mv -- "$p" "$DEST/" && echo "grab (moved): $p"
+    else
+      cp -p -- "$p" "$DEST/" && echo "grab: $p"
+    fi
   fi
   got=$((got+1))
 done < <(candidates | head -z -n "$count")
