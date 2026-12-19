@@ -14,3 +14,5 @@ outside Download so grab never re-grabs it).
 - `cleandl -y`            do it
 - `cleandl -y '*.sql'`    only matching entries
 Typical cycle: `cleandl -y` -> download the new files -> `grab ...` -> move into repo -> commit.
+Release order: check versions -> run tests (failures = 0) -> commit -> push -> THEN tag.
+Wrong tag? `git tag -d T && git push origin :refs/tags/T`, then re-tag the right commit.
