@@ -1,21 +1,85 @@
-#!/data/data/com.termux/files/usr/bin/bash
-# grab            -> newest file in Downloads
-# grab 3          -> newest 3 files
-# grab '*.sql'    -> all matching files
-set -euo pipefail
-SRC="$HOME/storage/downloads"
-DST="$HOME/t"
-[ -d "$SRC" ] || { echo "No Downloads access: run termux-setup-storage"; exit 1; }
-mkdir -p "$DST"
+#!/usr/bin/env bash
+# grab - copy the newest downloaded files into ~/t, whatever way they arrived.
+#
+# Usage:
+#   grab              newest file
+#   grab N            newest N files
+#   grab 'glob'       newest files matching a pattern, e.g. grab '*.sql'
+#   grab -l [N]       list the newest N candidates (default 10) and where they are
+#   grab -f [MIN]     find: show files changed in the last MIN minutes (default 30)
+#                     anywhere in shared storage, to discover new download folders
+#   -k                keep zip files as they are (default: unzip into ~/t)
+#
+# Looks in (newest first, across all of them):
+#   ~/storage/shared/Download   and its subfolders (browser / app saves)
+#   ~/downloads                 Termux's inbox for Share -> Termux
+#   any extra folders in $GRAB_DIRS (colon-separated)
+# Zips are unpacked into ~/t (folders inside the zip are flattened), then
+# dedup tidies "name (1)" duplicates. Partial downloads are ignored.
 
-arg="${1:-1}"
-if [[ "$arg" =~ ^[0-9]+$ ]]; then
-  mapfile -t files < <(find "$SRC" -maxdepth 1 -type f -printf '%T@ %p\n' \
-                       | sort -rn | head -n "$arg" | cut -d' ' -f2-)
-else
-  shopt -s nullglob
-  files=("$SRC"/$arg)
+set -u
+DEST=${GRAB_DEST:-$HOME/t}
+DEFAULT_DIRS="$HOME/storage/shared/Download:$HOME/downloads"
+IFS=: read -r -a DIRS <<< "${GRAB_DIRS:+$GRAB_DIRS:}$DEFAULT_DIRS"
+
+count=1 ; pattern="" ; mode=grab ; keepzip=0 ; minutes=30 ; listn=10
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -l) mode=list; [[ "${2:-}" =~ ^[0-9]+$ ]] && { listn=$2; shift; } ;;
+    -f) mode=find; [[ "${2:-}" =~ ^[0-9]+$ ]] && { minutes=$2; shift; } ;;
+    -k) keepzip=1 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    *) if [[ "$1" =~ ^[0-9]+$ ]]; then count=$1; else pattern=$1; count=1000; fi ;;
+  esac
+  shift
+done
+
+# existing folders only
+search=()
+for d in "${DIRS[@]}"; do [ -d "$d" ] && search+=("$d"); done
+
+if [ "$mode" = find ]; then
+  root="$HOME/storage/shared"
+  [ -d "$root" ] || { echo "grab: $root missing - run termux-setup-storage" >&2; exit 1; }
+  echo "Files changed in the last $minutes min under shared storage:"
+  find "$root/" -type f -mmin "-$minutes" -not -path '*/.*' 2>/dev/null \
+    -printf '%TY-%Tm-%Td %TH:%TM  %p\n' | sort -r | head -50
+  echo "(If your download is not here, Android stored it where Termux cannot read:"
+  echo " use Share -> Termux, which lands in ~/downloads, and grab will find it.)"
+  exit 0
 fi
 
-[ ${#files[@]} -gt 0 ] || { echo "Nothing matched in $SRC"; exit 1; }
-cp -v "${files[@]}" "$DST/"
+[ ${#search[@]} -gt 0 ] || { echo "grab: no download folders found (run termux-setup-storage?)" >&2; exit 1; }
+
+# newest-first candidate list: mtime<TAB>path, NUL separated; skip partials and hidden
+candidates() {
+  find "${search[@]}" -type f -not -name '.*' \
+       -not -iname '*.crdownload' -not -iname '*.part' -not -iname '*.tmp' \
+       -not -iname '*.download' -not -name 'pending-*' \
+       ${pattern:+-iname "$pattern"} -printf '%T@\t%p\0' 2>/dev/null | sort -z -rn
+}
+
+if [ "$mode" = list ]; then
+  candidates | head -z -n "$listn" | while IFS=$'\t' read -r -d '' t p; do
+    printf '%s  %s\n' "$(date -d "@${t%.*}" '+%m-%d %H:%M')" "$p"
+  done
+  exit 0
+fi
+
+mkdir -p "$DEST"
+got=0
+while IFS=$'\t' read -r -d '' t p; do
+  name=${p##*/}
+  if [[ "$name" =~ \.[zZ][iI][pP]$ ]] && [ "$keepzip" -eq 0 ]; then
+    if ! command -v unzip >/dev/null; then echo "grab: install unzip (pkg install unzip)" >&2; exit 1; fi
+    echo "unzip: $p"
+    unzip -o -j -q "$p" -d "$DEST" && unzip -Z1 "$p" | grep -v '/$' | sed 's#.*/##; s/^/   -> /'
+  else
+    cp -p -- "$p" "$DEST/" && echo "grab: $p"
+  fi
+  got=$((got+1))
+done < <(candidates | head -z -n "$count")
+
+[ "$got" -eq 0 ] && { echo "grab: nothing found${pattern:+ matching $pattern}. Try: grab -l   or   grab -f" ; exit 1; }
+command -v dedup >/dev/null && (cd "$DEST" && dedup -y >/dev/null 2>&1)
+echo "grab: $got item(s) into $DEST"
