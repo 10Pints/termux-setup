@@ -23,6 +23,7 @@ Rebuild kit for Termux on Android after a reset, plus the everyday scripts.
 | `cleandl` | `cleandl`, `cleandl -y`, `cleandl -y '*.sql'` | Moves everything in the download folders to a dated archive; dry run unless `-y` |
 | `dedup` | `dedup`, `dedup -y`, `dedup ~/t` | Keeps the newest of `name` / `name (n)` under the clean name, deletes the rest; dry run unless `-y` |
 | `despace` | `despace`, `despace -r -y`, `despace ~/t -r` | Renames files/folders: spaces to `_`, removes quotes; `-r` recursive; never overwrites; dry run unless `-y` |
+| `mdb2pg.py` | `mdb2pg.py in.mdb out.sql schema`, `mdb2pg.py -q in.mdb [out.txt]` | Copies an Access .mdb into a PostgreSQL load script (one schema; `user.password` never copied); `-q` dumps the saved queries as SQL plus report/form names. Needs `pip install access-parser` |
 
 Every script prints its help with `-h`.
 
@@ -57,6 +58,16 @@ outside Download so grab never re-grabs it). Hidden entries are left alone.
 ### dedup
 For each family `name.ext`, `name (1).ext`, `name (2).ext` ... keeps the newest
 (modified time) as `name.ext` and deletes the rest. Default folder: Downloads.
+
+### mdb2pg.py
+Made `prototype/db/migration/cms1_migration.sql` in CMS-DEV from `CMS 1.7.2.8.mdb`.
+Pure Python (`access_parser`), so it runs in Termux with no mdbtools. Table names are
+lower-cased; Access system tables (`MSys*`) are skipped by the table copy. Load the
+output with `psql cms -f out.sql` (drops and rebuilds the schema).
+`-q` reads the saved queries instead (`MSysObjects` + `MSysQueries`) and rebuilds each
+one's SQL in Access dialect, with the query's raw pieces printed under it (so nothing
+is lost if the rebuild is wrong), then lists the reports and forms. Hidden `~sq_r...`
+/ `~sq_f...` queries are the record sources of reports and forms.
 
 ### despace
 Spaces become underscores, `'` and `"` are removed, runs of underscores squeezed to
