@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# gam - apply patches to the current repo, one commit each, all or nothing.
+#
+# Usage:
+#   gam X.patch [Y.patch ...]   names are looked for as given, then in ~/t
+#
+# For each patch, in order: git am, then commit --amend --reset-author (you
+# become the author). If anything fails, everything gam did is undone and the
+# repo is left exactly as it was, so a half-applied set can never be pushed.
+#
+# Before starting it refuses if:
+#   - a git am / rebase / merge is already in progress
+#   - the working tree has uncommitted changes
+#   - your branch is behind or has diverged from its upstream (fetches first)
+# Afterwards it shows the log and checks the branch can be pushed cleanly.
+# It never pushes: you check the log, then git push.
+
+set -u
+T=${GRAB_DEST:-$HOME/t}
+say() { echo "gam: $*"; }
+die() { say "$*"; exit 1; }
+
+[ $# -gt 0 ] || { sed -n '2,16p' "$0"; exit 1; }
+case "$1" in -h|--help) sed -n '2,16p' "$0"; exit 0 ;; esac
+
+git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
+
+# find every patch first: nothing starts unless all are there
+files=()
+for p in "$@"; do
+  if   [ -f "$p" ];    then files+=("$(realpath "$p")")
+  elif [ -f "$T/$p" ]; then files+=("$T/$p")
+  else die "$p not found (looked in . and $T); nothing applied"
+  fi
+done
+
+for d in rebase-apply rebase-merge MERGE_HEAD; do
+  [ -e "$(git rev-parse --git-path $d)" ] && \
+    die "a git am, rebase or merge is in progress: finish it or --abort it first"
+done
+git diff --quiet && git diff --cached --quiet || \
+  die "uncommitted changes: commit or stash them first"
+
+# compare with the upstream (e.g. origin/main), if the branch has one
+up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)
+if [ -n "$up" ]; then
+  git fetch -q 2>/dev/null || say "warning: fetch failed (offline?), using the last known $up"
+  read -r behind ahead <<< "$(git rev-list --left-right --count "$up"...HEAD)"
+  [ "$behind" -gt 0 ] && [ "$ahead" -gt 0 ] && \
+    die "your branch and $up have diverged ($ahead and $behind different commits): sort that out first"
+  [ "$behind" -gt 0 ] && die "$up is $behind commit(s) ahead: git pull first"
+fi
+
+start=$(git rev-parse HEAD)
+undo() {
+  git am --abort >/dev/null 2>&1
+  git reset -q --hard "$start"
+  die "$1 - everything undone, repo is as it was"
+}
+
+n=0
+for f in "${files[@]}"; do
+  git am -q "$f" || undo "git am failed on $(basename "$f")"
+  git commit -q --amend --reset-author --no-edit || undo "amend failed on $(basename "$f")"
+  n=$((n + 1))
+  say "applied $(basename "$f")"
+done
+
+echo
+git log --oneline --decorate -n $((n + 1))
+echo
+if [ -n "$up" ] && git merge-base --is-ancestor "$up" HEAD; then
+  say "$n commit(s) ready: check the log above, then: git push"
+elif [ -n "$up" ]; then
+  say "warning: HEAD does not contain $up - do NOT push, ask first"
+else
+  say "$n commit(s) applied (no upstream set)"
+fi

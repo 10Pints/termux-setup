@@ -16,3 +16,12 @@ outside Download so grab never re-grabs it).
 Typical cycle: `cleandl -y` -> download the new files -> `grab ...` -> move into repo -> commit.
 Release order: check versions -> run tests (failures = 0) -> commit -> push -> THEN tag.
 Wrong tag? `git tag -d T && git push origin :refs/tags/T`, then re-tag the right commit.
+
+### gam
+Apply patches to the current repo, one commit each, all or nothing:
+`gam X.patch [Y.patch ...]` (names as given, else from ~/t). For each patch: `git am`,
+then `commit --amend --reset-author` (you become the author). Any failure undoes
+everything gam did. Refuses to start mid-am/rebase/merge, with uncommitted changes, or
+when the branch is behind or has diverged from its upstream (fetches first). Shows the
+log at the end; never pushes.
+Cycle: `grab -m X.patch` -> `cd` into the repo -> `gam X.patch` -> check log -> `git push`.
