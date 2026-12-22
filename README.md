@@ -20,6 +20,7 @@ Rebuild kit for Termux on Android after a reset, plus the everyday scripts.
 |---|---|---|
 | `grab` | `grab`, `grab 3`, `grab '*.sql'`, `grab -m X`, `grab -l`, `grab -f 30` | Copies (or with `-m` moves) the newest/matching downloads into `~/t`; unzips zips |
 | `gam` | `gam X.patch [Y.patch ...]` | Applies patches one commit each (author reset), all or nothing; refuses if dirty, mid-am or behind/diverged; never pushes |
+| `ship` | `ship`, `ship -n` | Pushes (with new annotated tags), runs the repo's server test (`load:` line in its `.ship` file), then checks phone, GitHub and server have the same commit: `ALL MATCH` or what doesn't; refuses if dirty, mid-am, behind or diverged |
 | `cleandl` | `cleandl`, `cleandl -y`, `cleandl -y '*.sql'` | Moves everything in the download folders to a dated archive; dry run unless `-y` |
 | `dedup` | `dedup`, `dedup -y`, `dedup ~/t` | Keeps the newest of `name` / `name (n)` under the clean name, deletes the rest; dry run unless `-y` |
 | `despace` | `despace`, `despace -r -y`, `despace ~/t -r` | Renames files/folders: spaces to `_`, removes quotes; `-r` recursive; never overwrites; dry run unless `-y` |
@@ -29,7 +30,8 @@ Every script prints its help with `-h`.
 
 ## Everyday cycles
 - **Downloads:** `cleandl -y` -> download the new files -> `grab ...` -> move into the repo -> commit.
-- **Patches from Claude:** `grab -m X.patch` -> `cd` into the repo -> `gam X.patch` -> check the log -> `git push`.
+- **Patches from Claude:** `grab -m X.patch` -> `cd` into the repo -> `gam X.patch` -> check the log
+  -> (tag: `git tag -a T`, write the message) -> `ship`. Read its last line: `ALL MATCH`.
 - **Release:** check versions -> run tests (failures = 0) -> commit -> push -> THEN tag
   (`git tag -a T`, write the message, `git push origin T`).
 - **Wrong tag?** `git tag -d T && git push origin :refs/tags/T`, then re-tag the right commit.

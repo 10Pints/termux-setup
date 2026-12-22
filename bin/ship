@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# ship - push the current repo and, where it has one, run its server test,
+#        then check the phone, GitHub and the server all have the same commit.
+#
+# Usage:
+#   ship              push, push new annotated tags, run the repo's load command
+#   ship -n           push only (skip the load command)
+#
+# Refuses before doing anything if:
+#   - a git am / rebase / merge is in progress
+#   - the working tree has uncommitted changes (a half-applied patch?)
+#   - the branch has no upstream, is behind it, or has diverged (fetches first)
+# Then: git push --follow-tags (annotated tags on the pushed commits go too),
+# and checks GitHub now has exactly your HEAD.
+# Load command: the "load:" line of a .ship file at the repo root (CMS-DEV:
+# ssh cms sudo bash /root/server-setup.sh --load). Its output must end with
+# "LOAD-RESULT: PASS <commit>"; ship checks that commit is yours.
+# Last line: ALL MATCH, or what does not.
+
+set -u
+say() { echo "ship: $*"; }
+die() { say "$*"; exit 1; }
+noload=0
+case "${1:-}" in
+  -n) noload=1 ;;
+  -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+  "") ;;
+  *) sed -n '2,19p' "$0"; exit 1 ;;
+esac
+
+git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
+top=$(git rev-parse --show-toplevel)
+for d in rebase-apply rebase-merge MERGE_HEAD; do
+  [ -e "$(git rev-parse --git-path $d)" ] && die "a git am, rebase or merge is in progress: finish or --abort it first"
+done
+git diff --quiet && git diff --cached --quiet || die "uncommitted changes: commit or discard them first (nothing pushed)"
+
+up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || die "this branch has no upstream"
+git fetch -q || die "fetch failed (offline?): nothing pushed"
+read -r behind ahead <<< "$(git rev-list --left-right --count "$up"...HEAD)"
+[ "$behind" -gt 0 ] && [ "$ahead" -gt 0 ] && die "your branch and $up have diverged: sort that out first"
+[ "$behind" -gt 0 ] && die "$up is $behind commit(s) ahead of you: git pull first"
+
+phone=$(git rev-parse --short HEAD)
+if [ "$ahead" -gt 0 ]; then
+  say "pushing $ahead commit(s) to $up"
+  git push --follow-tags || die "git push failed"
+else
+  say "nothing new to push; pushing any new tags"
+  git push --follow-tags -q 2>/dev/null || true
+fi
+git fetch -q
+github=$(git rev-parse --short "$up")
+[ "$github" = "$phone" ] || die "GitHub has $github, you have $phone: NOT MATCHED"
+say "GitHub has $github"
+
+server="(not run)"
+load=$(sed -n 's/^load:[[:space:]]*//p' "$top/.ship" 2>/dev/null | head -1)
+if [ $noload -eq 0 ] && [ -n "$load" ]; then
+  say "running: $load"
+  log=$(mktemp)
+  bash -c "$load" 2>&1 | tee "$log"
+  st=${PIPESTATUS[0]}
+  res=$(grep -a '^LOAD-RESULT: ' "$log" | tail -1); rm -f "$log"
+  [ "$st" -eq 0 ] || die "the load command FAILED (exit $st): see above"
+  [ -n "$res" ] || die "the load command gave no LOAD-RESULT line (an old server script? run ship once more)"
+  server=${res##* }
+  [ "$server" = "$phone" ] || die "the server tested $server, you have $phone: NOT MATCHED"
+fi
+
+echo
+say "phone $phone   GitHub $github   server $server"
+if [ "$server" = "(not run)" ]; then say "pushed and matched (no server test)"; else say "ALL MATCH"; fi
