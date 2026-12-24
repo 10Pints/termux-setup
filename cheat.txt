@@ -29,6 +29,13 @@ git log --oneline -5     last five commits
 git tag -a v0.41-name    make a tag
 git push origin v0.41-name    send the tag
 
+cat >> ~/cheat.txt <<'E'
+
+# are my files the same as GitHub's? (run in ~/dev/termux-setup)
+git fetch; for f in cheat.txt cheat-setup.sh dotfiles/bashrc; do git show origin/main:$f | cmp -s - $f && echo "$f: SAFE" || echo "$f: NOT THE SAME"; done
+E
+tail -3 ~/cheat.txt
+
 == BASH
 Ctrl-C                   stop it
 Tab / up arrow           finish the word / last command
@@ -45,3 +52,4 @@ server-setup.sh --dev-status     which copies are behind
 server-setup.sh --dev john small remake a copy (WIPES IT)
 
 == MINE
+... = add a line
