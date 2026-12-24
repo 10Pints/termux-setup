@@ -5,3 +5,11 @@ export PATH="$HOME/dev/termux-setup/bin:$PATH"
 PGDATA="$PREFIX/var/lib/postgresql"
 pg_ctl -D "$PGDATA" status >/dev/null 2>&1 || pg_ctl -D "$PGDATA" -l ~/pg.log start >/dev/null
 export PGDATABASE=cms
+db() { ssh -t cms sudo -u postgres psql "cms_dev_${1:-terry}_${2:-small}"; }
+
+# cheat = the whole sheet; cheat git = lines with "git"; cheat add ... = add a line
+cheat() {
+  if [ "$1" = add ]; then shift; echo "$*" >> ~/cheat.txt; echo "added"
+  elif [ $# -gt 0 ]; then grep -i -- "$*" ~/cheat.txt || echo "nothing about: $*"
+  else cat ~/cheat.txt; fi
+}
