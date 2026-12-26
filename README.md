@@ -74,3 +74,5 @@ is lost if the rebuild is wrong), then lists the reports and forms. Hidden `~sq_
 ### despace
 Spaces become underscores, `'` and `"` are removed, runs of underscores squeezed to
 one. Renames deepest items first; if the new name exists, that item is skipped.
+
+Extra keys: `mkdir -p ~/.termux && cp ~/dev/termux-setup/dotfiles/termux.properties ~/.termux/ && termux-reload-settings`
