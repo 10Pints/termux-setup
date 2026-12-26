@@ -53,3 +53,15 @@ server-setup.sh --dev john small remake a copy (WIPES IT)
 
 == MINE
 ... = add a line
+
+cd ~/dev/CMS-DEV && git pull --ff-only \
+ && grab -m dev-log.patch \
+ && gam dev-log.patch \
+ && git log -1 --stat \
+ && git show HEAD | git patch-id --stable \
+ && read -p "Happy? Enter = ship, Ctrl-C = stop " \
+ && ship  # @grabnship
+
+git tag -a v0.47-dev-log && git push origin v0.47-dev-log # @git tag
+ssh cms "sudo sh -c \"grep -hE ^\(ERROR\|WARNING\) /var/log/cms/errors-*.json | tail -n 20\""   # last errors and warnings @log
+for u in admin eng1 senior1 acceptor1 viewer1; do ssh -t cms sudo bash /opt/cms/CMS-DEV/prototype/ops/set-password.sh $u || break; done   # set all demo passwords, after ship @pw @demo
